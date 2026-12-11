@@ -1,0 +1,2088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RNZ POS — Admin Office (Multi-Branch Back-Office)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  if (!window.supabase) {
+    document.write('<script src="https://unpkg.com/@supabase/supabase-js@2"><\/script>');
+  }
+</script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+  .touch-target { min-height: 46px; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2.5px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #ffffff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @media print {
+    body * { visibility: hidden; }
+    #printArea, #printArea * { visibility: visible; }
+    #printArea {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 100%;
+      background: #ffffff;
+      color: #000000;
+      display: block !important;
+    }
+    @page { size: 13in 8.5in landscape; margin: 0.35in; }
+  }
+</style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex flex-col">
+
+<!-- ==================== ADMIN LOGIN SCREEN ==================== -->
+<div id="authScreen" class="fixed inset-0 z-50 bg-slate-900/95 flex items-center justify-center p-4 overflow-y-auto">
+  <div class="w-full max-w-md bg-white border border-slate-200 border-t-4 border-t-emerald-600 rounded-2xl shadow-2xl p-6 my-auto">
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <span class="text-[11px] font-extrabold tracking-wider uppercase px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+        ADMIN BACK-OFFICE
+      </span>
+      <button type="button" id="openSupabaseGearBtn"
+        class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-emerald-700 bg-slate-100 hover:bg-emerald-50 border border-slate-200 px-3 py-1.5 rounded-xl transition">
+        <span>Supabase Settings</span>
+      </button>
+    </div>
+
+    <h1 class="text-2xl font-extrabold text-slate-900 leading-tight">RNZ POS Admin Office</h1>
+    <p class="text-xs sm:text-sm text-slate-500 font-medium mt-1 mb-4">
+      Multi-branch sales summary, sales by item, overall receipts, receipt settings, open tickets, stores, and POS devices
+    </p>
+
+    <form id="authForm" class="space-y-3" novalidate>
+      <div>
+        <label for="authEmail" class="block text-xs font-bold text-slate-700 mb-1">Admin Email</label>
+        <input id="authEmail" type="email" autocomplete="username" required placeholder="you@gmail.com"
+          class="touch-target w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+      </div>
+
+      <div>
+        <label for="authPass" class="block text-xs font-bold text-slate-700 mb-1">Password</label>
+        <div class="relative">
+          <input id="authPass" type="password" autocomplete="current-password" required placeholder="••••••••"
+            class="touch-target w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-12 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600">
+          <button type="button" id="togglePassBtn"
+            class="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-800">
+            Show
+          </button>
+        </div>
+      </div>
+
+      <div id="authAlertBox" role="alert" class="hidden rounded-xl p-3 text-xs font-bold leading-relaxed border"></div>
+
+      <button type="submit" id="authSubmitBtn"
+        class="touch-target w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3 px-4 rounded-xl shadow-sm transition text-sm flex items-center justify-center gap-2">
+        <span id="authSubmitSpinner" class="spinner hidden"></span>
+        <span id="authSubmitLabel">Sign In to Admin Office</span>
+      </button>
+
+      <div class="relative py-1">
+        <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-200"></div></div>
+        <div class="relative flex justify-center text-[11px] uppercase font-bold"><span class="bg-white px-2 text-slate-400">or local preview</span></div>
+      </div>
+
+      <button type="button" id="demoModeBtn"
+        class="touch-target w-full bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 px-4 rounded-xl shadow-sm transition text-xs sm:text-sm">
+        Open Local / Demo Admin Office
+      </button>
+    </form>
+
+    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-semibold">
+      <span id="authConnBadge">Supabase Ready</span>
+      <span>ranz.dev</span>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== MAIN ADMIN SHELL (WITH 3-LINE COLLAPSIBLE SIDEBAR) ==================== -->
+<div id="appShell" class="hidden flex-1 flex min-h-screen">
+  <!-- Backdrop for Drawer -->
+  <div id="sidebarBackdrop" class="hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs"></div>
+
+  <!-- Collapsible Sidebar Drawer (Opened via 3-Line Menu Button) -->
+  <aside id="appSidebar"
+    class="fixed inset-y-0 left-0 z-50 w-72 bg-slate-900 text-slate-100 flex flex-col justify-between -translate-x-full transition-transform duration-300 ease-out shadow-2xl">
+    <div class="overflow-y-auto">
+      <div class="px-4 py-4 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-extrabold text-sm shrink-0">
+            RNZ
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-extrabold text-white tracking-wide truncate">RNZ POS Admin</div>
+            <div class="text-[11px] font-semibold text-emerald-400 truncate">Multi-Branch Back-Office</div>
+          </div>
+        </div>
+        <button type="button" id="closeSidebarBtn" aria-label="Close Menu"
+          class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 text-lg font-bold">&times;</button>
+      </div>
+
+      <div class="p-3 space-y-1">
+        <!-- REPORTS & ANALYTICS -->
+        <div class="px-3 pt-1 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+          Sales &amp; Reports
+        </div>
+
+        <button type="button" data-view="summary"
+          class="admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-extrabold bg-emerald-600 text-white shadow-sm transition">
+          <span>Sales Summary</span>
+        </button>
+
+        <button type="button" data-view="byitem"
+          class="admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          <span>Sales by Item</span>
+        </button>
+
+        <button type="button" data-view="receipts"
+          class="admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          <span>Overall Receipts</span>
+          <span id="navReceiptsBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-emerald-300">0</span>
+        </button>
+
+        <button type="button" data-view="catalog"
+          class="admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          <span>Master Items &amp; Prices</span>
+        </button>
+
+        <!-- SYSTEM & BRANCH SETTINGS (REQUESTED IN 3-LINE SIDEBAR) -->
+        <div class="px-3 pt-4 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 border-t border-slate-800 mt-2">
+          Settings &amp; Branches
+        </div>
+
+        <button type="button" data-view="receipt_settings"
+          class="admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          <span>Settings of Receipt</span>
+        </button>
+
+        <button type="button" data-view="open_tickets"
+          class="admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          <span>Open Tickets</span>
+          <span id="navTicketsBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">0</span>
+        </button>
+
+        <button type="button" data-view="stores"
+          class="admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          <span>Stores / Branches</span>
+          <span id="navStoresBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">1</span>
+        </button>
+
+        <button type="button" data-view="devices"
+          class="admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          <span>POS Devices</span>
+          <span id="navDevicesBadge" class="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">1</span>
+        </button>
+
+        <button type="button" data-view="system_db"
+          class="admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          <span>Database &amp; Backups</span>
+        </button>
+
+        <div class="pt-3 mt-2 border-t border-slate-800">
+          <button type="button" id="openPosTerminalBtn"
+            class="touch-target w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-bold text-emerald-300 bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-800/60 transition">
+            <span>Open POS Terminal</span>
+            <span class="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-600/30 text-emerald-300">POS</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="p-3 border-t border-slate-800 space-y-2 shrink-0">
+      <div class="px-3 py-2 rounded-xl bg-slate-800/80 text-xs">
+        <div class="text-slate-400 text-[10px] font-bold uppercase">Signed In As</div>
+        <div id="sidebarUserLabel" class="font-extrabold text-white truncate">Admin</div>
+      </div>
+      <div class="flex items-center justify-between px-2 text-[11px] text-slate-400 font-semibold">
+        <span>RNZ POS Admin</span>
+        <span class="text-emerald-400 font-bold">ranz.dev</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content Column -->
+  <div class="flex-1 flex flex-col min-w-0">
+    <!-- Top Header with Prominent 3-Line Menu Button + Global Branch Filter -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+      <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <!-- 3-Line Hamburger Menu Button (Always Visible) -->
+          <button type="button" id="openSidebarBtn" aria-label="Open 3-Line Menu"
+            class="touch-target px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-emerald-50 hover:border-emerald-300 text-slate-900 flex items-center gap-2 shrink-0 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+            <span class="text-xs font-extrabold hidden sm:inline">Menu</span>
+          </button>
+
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 id="activePageTitle" class="text-sm sm:text-base font-extrabold text-slate-900 truncate">Sales Summary</h1>
+              <span class="hidden md:inline-block text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Admin Back-Office
+              </span>
+            </div>
+            <p class="text-[11px] sm:text-xs text-slate-500 font-medium truncate" id="headerDateText"></p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- Global Branch Filter Dropdown -->
+          <select id="globalBranchFilter" title="Filter by Branch / Store"
+            class="touch-target max-w-[155px] sm:max-w-[210px] rounded-xl border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-extrabold text-slate-800">
+            <option value="ALL">All Branches / Stores</option>
+          </select>
+
+          <button type="button" id="syncStatusBtn"
+            class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 transition">
+            <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span id="syncStatusText">Ready</span>
+          </button>
+
+          <button type="button" id="syncNowBtn"
+            class="touch-target px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700">
+            Sync
+          </button>
+
+          <button type="button" id="signOutBtn"
+            class="touch-target px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700">
+            Out
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs sm:text-sm font-bold px-4 py-3 rounded-2xl shadow-xl border border-slate-700 max-w-[92vw]"></div>
+
+    <!-- ==================== VIEW 1: SALES SUMMARY (ALL BRANCHES) ==================== -->
+    <main id="view-summary" class="admin-view flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Sales Summary Across Branches</h2>
+          <p class="text-xs text-slate-500">Gross sales, net sales, payment breakdown, and branch comparison</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="sumDateFrom" type="date" class="touch-target rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold">
+          <span class="text-xs font-bold text-slate-400">to</span>
+          <input id="sumDateTo" type="date" class="touch-target rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold">
+          <button type="button" id="sumTodayBtn" class="touch-target px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700">
+            Today
+          </button>
+          <button type="button" id="sumAllDatesBtn" class="touch-target px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700">
+            All Time
+          </button>
+          <button type="button" id="printSummaryBtn" class="touch-target px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
+            Print Summary (8.5&times;13)
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-6 gap-3 tabular-nums">
+        <div class="bg-white border border-slate-200 border-l-4 border-l-emerald-600 rounded-2xl p-4 shadow-sm col-span-2 lg:col-span-1">
+          <span class="text-[11px] font-bold text-slate-500 uppercase">Gross Sales</span>
+          <b id="kpiGrossSales" class="block text-xl font-extrabold text-slate-900 mt-1">₱0.00</b>
+        </div>
+        <div class="bg-white border border-slate-200 border-l-4 border-l-rose-500 rounded-2xl p-4 shadow-sm">
+          <span class="text-[11px] font-bold text-slate-500 uppercase">Discounts</span>
+          <b id="kpiDiscounts" class="block text-xl font-extrabold text-rose-700 mt-1">₱0.00</b>
+        </div>
+        <div class="bg-white border border-slate-200 border-l-4 border-l-teal-600 rounded-2xl p-4 shadow-sm">
+          <span class="text-[11px] font-bold text-slate-500 uppercase">Cash Sales</span>
+          <b id="kpiCashSales" class="block text-xl font-extrabold text-teal-700 mt-1">₱0.00</b>
+        </div>
+        <div class="bg-white border border-slate-200 border-l-4 border-l-blue-600 rounded-2xl p-4 shadow-sm">
+          <span class="text-[11px] font-bold text-slate-500 uppercase">GCash Sales</span>
+          <b id="kpiGcashSales" class="block text-xl font-extrabold text-blue-700 mt-1">₱0.00</b>
+        </div>
+        <div class="bg-white border border-slate-200 border-l-4 border-l-amber-500 rounded-2xl p-4 shadow-sm">
+          <span class="text-[11px] font-bold text-slate-500 uppercase">Utang / Receivable</span>
+          <b id="kpiUtangSales" class="block text-xl font-extrabold text-amber-700 mt-1">₱0.00</b>
+        </div>
+        <div class="bg-white border border-slate-200 border-l-4 border-l-slate-700 rounded-2xl p-4 shadow-sm">
+          <span class="text-[11px] font-bold text-slate-500 uppercase">Receipts / Avg Sale</span>
+          <b id="kpiTxAndAvg" class="block text-lg font-extrabold text-slate-800 mt-1">0 / ₱0</b>
+        </div>
+      </div>
+
+      <!-- Sales by Branch Breakdown + Daily Trend -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h3 class="text-sm font-extrabold text-slate-900">Sales by Store / Branch</h3>
+            <button type="button" data-jump="stores" class="text-xs font-extrabold text-emerald-700 hover:underline">Manage Stores &rarr;</button>
+          </div>
+          <div id="branchBreakdownList" class="divide-y divide-slate-100 text-xs tabular-nums"></div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <h3 class="text-sm font-extrabold text-slate-900">Daily Sales Breakdown</h3>
+            <span class="text-[11px] font-bold text-slate-400">Latest Dates</span>
+          </div>
+          <div id="dailyBreakdownList" class="divide-y divide-slate-100 text-xs tabular-nums"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== VIEW 2: SALES BY ITEM ==================== -->
+    <section id="view-byitem" class="admin-view hidden flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Sales by Item Report</h2>
+          <p class="text-xs text-slate-500">Total quantity sold, gross revenue, and share of sales per item across selected branches</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="byItemSearch" type="text" placeholder="Search item name or category..."
+            class="touch-target w-52 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold">
+          <select id="byItemCatFilter" class="touch-target rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"></select>
+          <select id="byItemSort" class="touch-target rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold">
+            <option value="rev">Sort: Highest Revenue</option>
+            <option value="qty">Sort: Highest Qty Sold</option>
+            <option value="name">Sort: Name (A–Z)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-xs font-extrabold text-slate-500 uppercase border-b border-slate-200">
+                <th class="py-3 px-4">Rank &amp; Item Name</th>
+                <th class="py-3 px-3">Category</th>
+                <th class="py-3 px-3 text-right">Qty Sold</th>
+                <th class="py-3 px-3 text-right">Avg Selling Price</th>
+                <th class="py-3 px-3 text-right">Gross Sales (₱)</th>
+                <th class="py-3 px-4 text-right">Share (%)</th>
+              </tr>
+            </thead>
+            <tbody id="salesByItemBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: OVERALL RECEIPTS (ALL BRANCHES) ==================== -->
+    <section id="view-receipts" class="admin-view hidden flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Overall Receipts (All Store Branches)</h2>
+          <p class="text-xs text-slate-500">Complete receipt history from all POS terminals, cashiers, and branches</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="recSearchInp" type="text" placeholder="Search receipt #, buyer, item, device..."
+            class="touch-target w-56 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold">
+          <select id="recPayFilter" class="touch-target rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold">
+            <option value="All">All Payment Modes</option>
+            <option value="Cash">Cash</option>
+            <option value="GCash">GCash</option>
+            <option value="Utang">Utang / Credit</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-xs font-extrabold text-slate-500 uppercase border-b border-slate-200">
+                <th class="py-3 px-4">Receipt # / Date</th>
+                <th class="py-3 px-3">Branch / Device</th>
+                <th class="py-3 px-3">Cashier</th>
+                <th class="py-3 px-3">Items Sold</th>
+                <th class="py-3 px-3">Payment / Buyer</th>
+                <th class="py-3 px-3 text-right">Total</th>
+                <th class="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="receiptsTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: MASTER ITEMS & PRICES ==================== -->
+    <section id="view-catalog" class="admin-view hidden flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Master Items &amp; Prices</h2>
+          <p class="text-xs text-slate-500">Edit master product catalog, prices, photos, and stock across all branches</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="catSearchInp" type="text" placeholder="Search item..."
+            class="touch-target w-48 rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold">
+          <select id="catFilterSel" class="touch-target rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold"></select>
+          <button type="button" id="openAddProdModalBtn"
+            class="touch-target px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
+            + Add Item
+          </button>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-xs font-extrabold text-slate-500 uppercase border-b border-slate-200">
+                <th class="py-3 px-4">Photo &amp; Product Name</th>
+                <th class="py-3 px-3">Category</th>
+                <th class="py-3 px-3">Unit</th>
+                <th class="py-3 px-3 text-right">Price (₱)</th>
+                <th class="py-3 px-3 text-right">Stock</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="catalogTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: SETTINGS OF RECEIPT (IN 3-LINE SIDEBAR) ==================== -->
+    <section id="view-receipt_settings" class="admin-view hidden flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Edit Receipt Form -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">Settings of Receipt</h2>
+            <p class="text-xs text-slate-500">I-edit ang impormasyon, header, TIN/permit, at footer na lumalabas sa resibo ng POS</p>
+          </div>
+
+          <div>
+            <label for="recSetStoreName" class="block text-xs font-bold text-slate-700 mb-1">Business / Store Header Name</label>
+            <input id="recSetStoreName" type="text" value="RNZ POS"
+              class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-extrabold">
+          </div>
+
+          <div>
+            <label for="recSetAddress" class="block text-xs font-bold text-slate-700 mb-1">Store Address &amp; Contact Number</label>
+            <input id="recSetAddress" type="text" placeholder="e.g. Tanauan City Public Market • 0917-000-0000"
+              class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label for="recSetTin" class="block text-xs font-bold text-slate-700 mb-1">TIN / Permit / VAT Note (Optional)</label>
+              <input id="recSetTin" type="text" placeholder="e.g. NON-VAT REG TIN: 000-000-000"
+                class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold">
+            </div>
+            <div>
+              <label for="recSetPaperSize" class="block text-xs font-bold text-slate-700 mb-1">Receipt Paper Width</label>
+              <select id="recSetPaperSize" class="touch-target w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold">
+                <option value="58mm">58mm Thermal Receipt</option>
+                <option value="80mm">80mm Thermal Receipt</option>
+                <option value="A4">Standard Full Page</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label for="recSetHeaderNote" class="block text-xs font-bold text-slate-700 mb-1">Top Header Message</label>
+            <input id="recSetHeaderNote" type="text" placeholder="e.g. OFFICIAL ORDER SLIP / ACKNOWLEDGEMENT RECEIPT"
+              class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">
+          </div>
+
+          <div>
+            <label for="recSetFooterMsg" class="block text-xs font-bold text-slate-700 mb-1">Receipt Footer Message</label>
+            <textarea id="recSetFooterMsg" rows="2" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">Thank you for shopping! • ranz.dev</textarea>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+              <input id="recSetShowCashier" type="checkbox" checked class="w-4 h-4 accent-emerald-600">
+              <span class="text-xs font-bold text-slate-800">Show Cashier &amp; Device on Receipt</span>
+            </label>
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+              <input id="recSetShowBranch" type="checkbox" checked class="w-4 h-4 accent-emerald-600">
+              <span class="text-xs font-bold text-slate-800">Show Branch Name on Receipt</span>
+            </label>
+          </div>
+
+          <button type="button" id="saveReceiptSettingsBtn"
+            class="touch-target px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold">
+            Save Receipt Settings
+          </button>
+        </div>
+
+        <!-- Live Receipt Preview -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col items-center justify-center">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-400 mb-3">Live Receipt Preview</div>
+          <div id="receiptLivePreview" class="w-full max-w-[300px] bg-white border-2 border-dashed border-slate-300 rounded-xl p-4 font-mono text-xs text-slate-900 shadow-inner space-y-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 6: OPEN TICKETS (IN 3-LINE SIDEBAR) ==================== -->
+    <section id="view-open_tickets" class="admin-view hidden flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Open Tickets (Saved / Unpaid Orders)</h2>
+          <p class="text-xs text-slate-500">I-manage ang mga naka-hold na order tickets, suki orders, o open tabs sa bawat branch</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer">
+            <input id="enableOpenTicketsToggle" type="checkbox" checked class="w-4 h-4 accent-emerald-600">
+            <span>Enable Open Tickets on POS</span>
+          </label>
+          <button type="button" id="openNewTicketModalBtn"
+            class="touch-target px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">
+            + Create Open Ticket
+          </button>
+        </div>
+      </div>
+
+      <div id="openTicketsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 tabular-nums"></div>
+    </section>
+
+    <!-- ==================== VIEW 7: STORES / BRANCHES (IN 3-LINE SIDEBAR) ==================== -->
+    <section id="view-stores" class="admin-view hidden flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">Stores &amp; Branches</h2>
+          <p class="text-xs text-slate-500">Magdagdag at mag-manage ng mga branch ng tindahan mo</p>
+        </div>
+        <button type="button" id="openAddStoreModalBtn"
+          class="touch-target px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold">
+          + Add Store / Branch
+        </button>
+      </div>
+
+      <div id="storesGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==================== VIEW 8: POS DEVICES (IN 3-LINE SIDEBAR) ==================== -->
+    <section id="view-devices" class="admin-view hidden flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 space-y-4">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">POS Devices &amp; Terminals</h2>
+          <p class="text-xs text-slate-500">Magdagdag ng tablet o phone cashier terminals at i-assign sa bawat store branch</p>
+        </div>
+        <button type="button" id="openAddDeviceModalBtn"
+          class="touch-target px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold">
+          + Add POS Device
+        </button>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-xs font-extrabold text-slate-500 uppercase border-b border-slate-200">
+                <th class="py-3 px-4">POS Device Name</th>
+                <th class="py-3 px-3">Assigned Store / Branch</th>
+                <th class="py-3 px-3">Device Type</th>
+                <th class="py-3 px-3">Status</th>
+                <th class="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="devicesTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 9: DATABASE & BACKUPS ==================== -->
+    <section id="view-system_db" class="admin-view hidden flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+          <h2 class="text-base font-extrabold text-slate-900">POS Terminal Link &amp; Supabase</h2>
+          <div>
+            <label for="setPosUrl" class="block text-xs font-bold text-slate-700 mb-1">POS Terminal Website URL</label>
+            <input id="setPosUrl" type="url" placeholder="https://your-pos-site.github.io"
+              class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-xs sm:text-sm font-mono">
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+            <div class="font-bold text-slate-700">Connected Supabase URL</div>
+            <div id="settingsSbUrlLabel" class="font-mono text-slate-500 break-all"></div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" id="savePosUrlBtn"
+              class="touch-target px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">
+              Save POS URL
+            </button>
+            <button type="button" id="openSbModalFromSettingsBtn"
+              class="touch-target px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-extrabold">
+              Edit Supabase Keys
+            </button>
+            <button type="button" id="openSqlModalBtn"
+              class="touch-target px-4 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-extrabold">
+              View / Copy POS SQL
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+          <h2 class="text-base font-extrabold text-slate-900">Full Back-Office Backup</h2>
+          <p class="text-xs text-slate-500">I-download ang kumpletong kopya ng sales, receipts, stores, POS devices, at receipt settings.</p>
+          <button type="button" id="exportAdminBackupBtn"
+            class="touch-target px-4 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-extrabold">
+            Export Full JSON Backup
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="flex items-center justify-between py-3 px-6 text-xs text-slate-400 font-semibold border-t border-slate-200 bg-white mt-auto">
+      <span>RNZ POS &bull; Multi-Branch Admin Back-Office</span>
+      <span class="font-bold text-slate-500">ranz.dev</span>
+    </footer>
+  </div>
+</div>
+
+<!-- Universal Modal -->
+<div id="modalBackdrop" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+  <div id="modalBox" class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto"></div>
+</div>
+
+<!-- Print Area -->
+<div id="printArea" class="hidden"></div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  "use strict";
+
+  const DEFAULT_SUPABASE_URL = "https://xbdpazfrsekefwxuhjgx.supabase.co";
+  const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_t9G9_t01b_l6E7d_0Q_1A_2b3c4d5e6f7g8h9i0j";
+  const SB_CONFIG_STORAGE_KEY = "rnz_pos_sb_config_v1";
+  const LOCAL_POS_STORAGE_KEY = "rnz_pos_data_v1";
+  const ADMIN_BACKOFFICE_KEY = "rnz_pos_admin_backoffice_v2";
+
+  const SEED_PRODUCTS = [
+    { id: "p-kamatis", name: "Kamatis (Tomato)", category: "Vegetables", unit: "kg", price: 65, stock: 50 },
+    { id: "p-repolyo", name: "Repolyo (Cabbage)", category: "Vegetables", unit: "kg", price: 55, stock: 60 },
+    { id: "p-cauli", name: "Cauliflower", category: "Vegetables", unit: "kg", price: 95, stock: 35 },
+    { id: "p-patatas", name: "Patatas (Potato)", category: "Vegetables", unit: "kg", price: 85, stock: 80 },
+    { id: "p-carrots", name: "Carrots", category: "Vegetables", unit: "kg", price: 75, stock: 50 },
+    { id: "p-sibuyas", name: "Sibuyas Pula (Red Onion)", category: "Vegetables", unit: "kg", price: 130, stock: 45 },
+    { id: "p-bawang", name: "Bawang (Garlic)", category: "Vegetables", unit: "kg", price: 140, stock: 40 },
+    { id: "p-bigas", name: "Bigas 1kg (Well-Milled)", category: "Grocery", unit: "kg", price: 52, stock: 120 },
+    { id: "p-mantika", name: "Mantika (Cooking Oil 250ml)", category: "Grocery", unit: "pack", price: 32, stock: 50 },
+    { id: "p-itlog", name: "Itlog (Egg Medium)", category: "Grocery", unit: "pc", price: 9, stock: 150 }
+  ];
+
+  const POS_SETUP_SQL = `-- Run in Supabase SQL Editor for RNZ POS + Admin Back-Office
+create table if not exists public.pos_products (
+  id text primary key,
+  name text not null,
+  category text not null default 'Vegetables',
+  unit text not null default 'kg',
+  price numeric not null default 0,
+  stock numeric not null default 0,
+  image_url text default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.pos_products add column if not exists image_url text default '';
+
+create table if not exists public.pos_sales (
+  id text primary key,
+  receipt_no text not null,
+  sale_date text not null,
+  sale_time text not null,
+  cashier text not null,
+  branch_name text default 'Main Branch',
+  device_name text default 'POS 1',
+  items jsonb not null default '[]'::jsonb,
+  subtotal numeric not null default 0,
+  discount numeric not null default 0,
+  total numeric not null default 0,
+  pay_method text not null default 'Cash',
+  cash_tendered numeric not null default 0,
+  change_due numeric not null default 0,
+  gcash_ref text default '',
+  buyer_name text default '',
+  created_at timestamptz not null default now()
+);
+alter table public.pos_sales add column if not exists branch_name text default 'Main Branch';
+alter table public.pos_sales add column if not exists device_name text default 'POS 1';
+
+alter table public.pos_products enable row level security;
+alter table public.pos_sales enable row level security;
+
+drop policy if exists "Authenticated POS products access" on public.pos_products;
+create policy "Authenticated POS products access"
+  on public.pos_products for all to authenticated using (true) with check (true);
+
+drop policy if exists "Authenticated POS sales access" on public.pos_sales;
+create policy "Authenticated POS sales access"
+  on public.pos_sales for all to authenticated using (true) with check (true);`;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[c]));
+  const money = (n) => "₱" + (Number(n) || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const todayISO = () => {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  };
+
+  let sbClient = null;
+  let sbInitError = "";
+  let currentUser = null;
+  let isDemoMode = false;
+  let sqlSetupNeeded = false;
+  let syncTimer = null;
+
+  let state = {
+    products: JSON.parse(JSON.stringify(SEED_PRODUCTS)),
+    sales: [],
+    stores: [
+      { id: "store-main", name: "Main Branch", address: "Tanauan City Public Market", phone: "0917-000-0000", active: true }
+    ],
+    devices: [
+      { id: "dev-1", name: "POS Counter 1", storeId: "store-main", type: "Tablet", active: true }
+    ],
+    openTickets: [],
+    openTicketsEnabled: true,
+    receiptSettings: {
+      storeName: "RNZ POS",
+      address: "Tanauan City Public Market",
+      tin: "",
+      paperSize: "58mm",
+      headerNote: "OFFICIAL ORDER SLIP",
+      footerMsg: "Thank you for shopping! • ranz.dev",
+      showCashier: true,
+      showBranch: true
+    },
+    posUrl: ""
+  };
+
+  function getSupabaseConfig() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SB_CONFIG_STORAGE_KEY) || "null");
+      if (saved && saved.url && saved.key) return { url: String(saved.url).trim(), key: String(saved.key).trim() };
+    } catch (e) {}
+    return { url: DEFAULT_SUPABASE_URL, key: DEFAULT_SUPABASE_ANON_KEY };
+  }
+
+  function initSupabaseClient() {
+    const cfg = getSupabaseConfig();
+    sbInitError = "";
+    try {
+      if (!window.supabase || typeof window.supabase.createClient !== "function") {
+        sbInitError = "Supabase SDK unavailable offline. Use Local / Demo Admin Office.";
+        sbClient = null;
+        return null;
+      }
+      sbClient = window.supabase.createClient(cfg.url, cfg.key);
+      return sbClient;
+    } catch (err) {
+      sbInitError = err.message || String(err);
+      sbClient = null;
+      return null;
+    }
+  }
+
+  function showToast(msg) {
+    const t = $("toastBanner");
+    t.textContent = msg;
+    t.classList.remove("hidden");
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.add("hidden"), 3000);
+  }
+
+  function openModal(html) {
+    $("modalBox").innerHTML = html;
+    $("modalBackdrop").classList.remove("hidden");
+  }
+
+  function closeModal() {
+    $("modalBackdrop").classList.add("hidden");
+    $("modalBox").innerHTML = "";
+  }
+  $("modalBackdrop").addEventListener("click", (e) => { if (e.target === $("modalBackdrop")) closeModal(); });
+
+  function compressImageFileToDataUrl(file, maxDim = 240, quality = 0.8) {
+    return new Promise((resolve, reject) => {
+      if (!file || !file.type || !file.type.startsWith("image/")) {
+        reject(new Error("Select a valid image file."));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("Failed to read file."));
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Invalid image."));
+        img.onload = () => {
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, w);
+          canvas.height = Math.max(1, h);
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function loadLocalState() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(LOCAL_POS_STORAGE_KEY) || "null");
+      if (raw) {
+        if (Array.isArray(raw.products) && raw.products.length) state.products = raw.products;
+        if (Array.isArray(raw.sales)) {
+          state.sales = raw.sales.map((s) => ({
+            ...s,
+            branchName: s.branchName || "Main Branch",
+            deviceName: s.deviceName || "POS Counter 1"
+          }));
+        }
+        if (raw.settings) {
+          state.receiptSettings.storeName = raw.settings.storeName || state.receiptSettings.storeName;
+          state.receiptSettings.address = raw.settings.storeSub || state.receiptSettings.address;
+          state.receiptSettings.footerMsg = raw.settings.receiptFooter || state.receiptSettings.footerMsg;
+        }
+      }
+      const adm = JSON.parse(localStorage.getItem(ADMIN_BACKOFFICE_KEY) || "null");
+      if (adm) {
+        if (Array.isArray(adm.stores) && adm.stores.length) state.stores = adm.stores;
+        if (Array.isArray(adm.devices) && adm.devices.length) state.devices = adm.devices;
+        if (Array.isArray(adm.openTickets)) state.openTickets = adm.openTickets;
+        if (typeof adm.openTicketsEnabled === "boolean") state.openTicketsEnabled = adm.openTicketsEnabled;
+        if (adm.receiptSettings) state.receiptSettings = { ...state.receiptSettings, ...adm.receiptSettings };
+        if (adm.posUrl) state.posUrl = adm.posUrl;
+      }
+    } catch (e) {}
+  }
+
+  function saveLocalState() {
+    try {
+      const existing = JSON.parse(localStorage.getItem(LOCAL_POS_STORAGE_KEY) || "{}");
+      existing.products = state.products;
+      existing.sales = state.sales;
+      existing.settings = {
+        ...(existing.settings || {}),
+        storeName: state.receiptSettings.storeName,
+        storeSub: state.receiptSettings.address,
+        receiptFooter: state.receiptSettings.footerMsg
+      };
+      localStorage.setItem(LOCAL_POS_STORAGE_KEY, JSON.stringify(existing));
+      localStorage.setItem(ADMIN_BACKOFFICE_KEY, JSON.stringify({
+        stores: state.stores,
+        devices: state.devices,
+        openTickets: state.openTickets,
+        openTicketsEnabled: state.openTicketsEnabled,
+        receiptSettings: state.receiptSettings,
+        posUrl: state.posUrl
+      }));
+    } catch (e) {}
+  }
+
+  /* ==================== AUTHENTICATION ==================== */
+  function setAuthAlert(msg, isErr) {
+    const box = $("authAlertBox");
+    if (!msg) { box.classList.add("hidden"); return; }
+    box.className = "rounded-xl p-3 text-xs font-bold leading-relaxed border " +
+      (isErr ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-emerald-50 text-emerald-800 border-emerald-200");
+    box.textContent = msg;
+    box.classList.remove("hidden");
+  }
+
+  $("togglePassBtn").addEventListener("click", () => {
+    const inp = $("authPass");
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    $("togglePassBtn").textContent = show ? "Hide" : "Show";
+  });
+
+  function openSupabaseConfigModal() {
+    const cfg = getSupabaseConfig();
+    openModal(`
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-extrabold text-slate-900">Supabase Configuration</h3>
+        <button type="button" id="closeSbX" class="text-sm font-bold text-slate-400 hover:text-slate-700 px-2 py-1">&times;</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Supabase Project URL</label>
+          <input id="sbUrlInp" type="url" value="${esc(cfg.url)}" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Publishable / Anon Key</label>
+          <textarea id="sbKeyInp" rows="3" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono">${esc(cfg.key)}</textarea>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="cancelSbBtn" class="touch-target px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+        <button type="button" id="saveSbBtn" class="touch-target px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Save</button>
+      </div>
+    `);
+    $("closeSbX").addEventListener("click", closeModal);
+    $("cancelSbBtn").addEventListener("click", closeModal);
+    $("saveSbBtn").addEventListener("click", () => {
+      const url = ($("sbUrlInp").value || "").trim();
+      const key = ($("sbKeyInp").value || "").trim();
+      if (!url || !key) { showToast("Enter both URL and Key"); return; }
+      localStorage.setItem(SB_CONFIG_STORAGE_KEY, JSON.stringify({ url, key }));
+      initSupabaseClient();
+      closeModal();
+      renderSystemDb();
+      showToast("Supabase configuration updated!");
+    });
+  }
+
+  $("openSupabaseGearBtn").addEventListener("click", openSupabaseConfigModal);
+  $("openSbModalFromSettingsBtn").addEventListener("click", openSupabaseConfigModal);
+
+  $("authForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    setAuthAlert("");
+    const email = ($("authEmail").value || "").trim();
+    const password = $("authPass").value || "";
+    if (!email || !password) {
+      setAuthAlert("Enter your admin email and password.", true);
+      return;
+    }
+    const sb = sbClient || initSupabaseClient();
+    if (!sb) {
+      setAuthAlert(sbInitError || "Supabase not configured.", true);
+      return;
+    }
+    $("authSubmitBtn").disabled = true;
+    $("authSubmitSpinner").classList.remove("hidden");
+    try {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      if (data && data.user) enterAdminApp(data.user, false);
+    } catch (err) {
+      setAuthAlert(err.message || "Sign in failed.", true);
+    } finally {
+      $("authSubmitBtn").disabled = false;
+      $("authSubmitSpinner").classList.add("hidden");
+    }
+  });
+
+  $("demoModeBtn").addEventListener("click", () => {
+    enterAdminApp({ email: "admin@rnzpos.local", user_metadata: { full_name: "Admin (Local Mode)" } }, true);
+    showToast("Local / Demo Admin Office opened");
+  });
+
+  function enterAdminApp(user, demo) {
+    currentUser = user;
+    isDemoMode = Boolean(demo);
+    $("authScreen").classList.add("hidden");
+    $("appShell").classList.remove("hidden");
+
+    const name = (user && user.user_metadata && user.user_metadata.full_name) || (user && user.email) || "Admin";
+    $("sidebarUserLabel").textContent = name;
+    $("headerDateText").textContent = new Date().toLocaleDateString("en-PH", {
+      weekday: "short", month: "short", day: "numeric", year: "numeric"
+    }) + " • " + name;
+
+    loadLocalState();
+    renderAll();
+
+    if (isDemoMode) {
+      setSyncUI("Local Mode", "amber");
+    } else {
+      pullFromSupabase();
+    }
+  }
+
+  $("signOutBtn").addEventListener("click", async () => {
+    try { if (sbClient && !isDemoMode) await sbClient.auth.signOut(); } catch (e) {}
+    currentUser = null;
+    $("appShell").classList.add("hidden");
+    $("authScreen").classList.remove("hidden");
+  });
+
+  /* ==================== CLOUD SYNC ==================== */
+  function setSyncUI(label, tone) {
+    $("syncStatusText").textContent = label;
+    $("syncStatusBtn").className = "hidden sm:inline-flex items-center gap-1.5 px-2.5 py-2 rounded-full text-xs font-extrabold border transition " +
+      (tone === "emerald" ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
+       tone === "rose" ? "bg-rose-50 text-rose-700 border-rose-200" : "bg-amber-50 text-amber-800 border-amber-200");
+    $("syncDot").className = "w-2 h-2 rounded-full " +
+      (tone === "emerald" ? "bg-emerald-500" : tone === "rose" ? "bg-rose-500" : "bg-amber-500");
+  }
+
+  async function pullFromSupabase() {
+    if (!sbClient || isDemoMode) return;
+    setSyncUI("Syncing...", "amber");
+    try {
+      const [prodRes, salesRes] = await Promise.all([
+        sbClient.from("pos_products").select("*").order("name", { ascending: true }),
+        sbClient.from("pos_sales").select("*").order("created_at", { ascending: false }).limit(800)
+      ]);
+      if (prodRes.error || salesRes.error) {
+        sqlSetupNeeded = true;
+        setSyncUI("Run POS SQL", "amber");
+        return;
+      }
+      sqlSetupNeeded = false;
+      if (Array.isArray(prodRes.data) && prodRes.data.length) {
+        state.products = prodRes.data.map((r) => ({
+          id: r.id,
+          name: r.name,
+          category: r.category || "Vegetables",
+          unit: r.unit || "kg",
+          price: Number(r.price) || 0,
+          stock: Number(r.stock) || 0,
+          image: r.image_url || ""
+        }));
+      }
+      if (Array.isArray(salesRes.data)) {
+        state.sales = salesRes.data.map((r) => ({
+          id: r.id,
+          receiptNo: r.receipt_no,
+          date: r.sale_date,
+          time: r.sale_time,
+          cashier: r.cashier,
+          branchName: r.branch_name || "Main Branch",
+          deviceName: r.device_name || "POS Counter 1",
+          items: Array.isArray(r.items) ? r.items : [],
+          subtotal: Number(r.subtotal) || 0,
+          discount: Number(r.discount) || 0,
+          total: Number(r.total) || 0,
+          payMethod: r.pay_method || "Cash",
+          cashTendered: Number(r.cash_tendered) || 0,
+          changeDue: Number(r.change_due) || 0,
+          gcashRef: r.gcash_ref || "",
+          buyerName: r.buyer_name || ""
+        }));
+      }
+      saveLocalState();
+      renderAll();
+      setSyncUI("Synced", "emerald");
+    } catch (e) {
+      setSyncUI("Offline Cache", "amber");
+    }
+  }
+
+  async function pushProductsToSupabase() {
+    if (!sbClient || isDemoMode || sqlSetupNeeded) return;
+    setSyncUI("Saving...", "amber");
+    try {
+      const rows = state.products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        category: p.category,
+        unit: p.unit,
+        price: Number(p.price) || 0,
+        stock: Number(p.stock) || 0,
+        image_url: p.image || "",
+        updated_at: new Date().toISOString()
+      }));
+      let { error } = await sbClient.from("pos_products").upsert(rows, { onConflict: "id" });
+      if (error && String(error.message || "").toLowerCase().includes("image_url")) {
+        const fallback = rows.map(({ image_url, ...rest }) => rest);
+        const retry = await sbClient.from("pos_products").upsert(fallback, { onConflict: "id" });
+        error = retry.error;
+      }
+      if (!error) setSyncUI("Synced", "emerald");
+    } catch (e) {}
+  }
+
+  function scheduleProductSync() {
+    saveLocalState();
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(pushProductsToSupabase, 600);
+  }
+
+  $("syncNowBtn").addEventListener("click", () => {
+    if (isDemoMode) { showToast("Sign in with Supabase to sync across branches"); return; }
+    pullFromSupabase();
+  });
+
+  function openSqlModal() {
+    openModal(`
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-extrabold text-slate-900">POS &amp; Multi-Branch SQL Setup</h3>
+        <button type="button" id="closeSqlX" class="text-sm font-bold text-slate-400 hover:text-slate-700 px-2 py-1">&times;</button>
+      </div>
+      <textarea id="sqlText" readonly rows="10" class="w-full rounded-xl border border-slate-300 bg-slate-50 p-3 text-[11px] font-mono">${esc(POS_SETUP_SQL)}</textarea>
+      <div class="flex justify-end gap-2">
+        <button type="button" id="closeSqlBtn" class="touch-target px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Close</button>
+        <button type="button" id="copySqlBtn" class="touch-target px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Copy SQL</button>
+      </div>
+    `);
+    $("closeSqlX").addEventListener("click", closeModal);
+    $("closeSqlBtn").addEventListener("click", closeModal);
+    $("copySqlBtn").addEventListener("click", () => {
+      $("sqlText").select();
+      document.execCommand("copy");
+      showToast("SQL copied!");
+    });
+  }
+  $("syncStatusBtn").addEventListener("click", () => { if (sqlSetupNeeded) openSqlModal(); else pullFromSupabase(); });
+  $("openSqlModalBtn").addEventListener("click", openSqlModal);
+
+  /* ==================== 3-LINE SIDEBAR NAVIGATION ==================== */
+  const TITLES = {
+    summary: "Sales Summary",
+    byitem: "Sales by Item",
+    receipts: "Overall Receipts",
+    catalog: "Master Items & Prices",
+    receipt_settings: "Settings of Receipt",
+    open_tickets: "Open Tickets",
+    stores: "Stores / Branches",
+    devices: "POS Devices",
+    system_db: "Database & Backups"
+  };
+
+  function openSidebar() {
+    $("sidebarBackdrop").classList.remove("hidden");
+    $("appSidebar").classList.remove("-translate-x-full");
+  }
+  function closeSidebar() {
+    $("sidebarBackdrop").classList.add("hidden");
+    $("appSidebar").classList.add("-translate-x-full");
+  }
+  $("openSidebarBtn").addEventListener("click", openSidebar);
+  $("closeSidebarBtn").addEventListener("click", closeSidebar);
+  $("sidebarBackdrop").addEventListener("click", closeSidebar);
+
+  function switchView(view) {
+    document.querySelectorAll(".admin-view").forEach((el) => el.classList.toggle("hidden", el.id !== "view-" + view));
+    $("activePageTitle").textContent = TITLES[view] || "Admin Office";
+    document.querySelectorAll(".admin-nav-btn").forEach((btn) => {
+      const active = btn.dataset.view === view;
+      btn.className = "admin-nav-btn touch-target w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition " +
+        (active ? "font-extrabold bg-emerald-600 text-white shadow-sm" : "font-bold text-slate-300 hover:bg-slate-800 hover:text-white");
+    });
+    closeSidebar();
+    if (view === "summary") renderSummary();
+    if (view === "byitem") renderSalesByItem();
+    if (view === "receipts") renderReceipts();
+    if (view === "catalog") renderCatalog();
+    if (view === "receipt_settings") renderReceiptSettings();
+    if (view === "open_tickets") renderOpenTickets();
+    if (view === "stores") renderStores();
+    if (view === "devices") renderDevices();
+    if (view === "system_db") renderSystemDb();
+  }
+
+  document.querySelectorAll(".admin-nav-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+  document.querySelectorAll("[data-jump]").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.jump));
+  });
+
+  $("openPosTerminalBtn").addEventListener("click", () => {
+    const raw = (state.posUrl || "").trim();
+    if (!raw) {
+      switchView("system_db");
+      setTimeout(() => {
+        $("setPosUrl").focus();
+        showToast("Ilagay muna ang POS Terminal Website URL at i-click ang Save POS URL.");
+      }, 80);
+      return;
+    }
+    window.open(/^https?:\/\//i.test(raw) ? raw : "https://" + raw, "_blank", "noopener,noreferrer");
+  });
+
+  /* ==================== GLOBAL BRANCH FILTER HELPER ==================== */
+  function syncGlobalBranchDropdown() {
+    const sel = $("globalBranchFilter");
+    const prev = sel.value || "ALL";
+    const names = Array.from(new Set([
+      ...state.stores.map((s) => s.name),
+      ...state.sales.map((s) => s.branchName || "Main Branch")
+    ]));
+    sel.innerHTML = `<option value="ALL">All Branches (${names.length})</option>` +
+      names.map((n) => `<option value="${esc(n)}" ${prev === n ? "selected" : ""}>${esc(n)}</option>`).join("");
+  }
+
+  function getFilteredSales() {
+    const branch = $("globalBranchFilter").value || "ALL";
+    const from = $("sumDateFrom").value;
+    const to = $("sumDateTo").value;
+    return state.sales.filter((s) => {
+      const b = s.branchName || "Main Branch";
+      if (branch !== "ALL" && b !== branch) return false;
+      if (from && s.date < from) return false;
+      if (to && s.date > to) return false;
+      return true;
+    });
+  }
+
+  $("globalBranchFilter").addEventListener("change", () => {
+    renderSummary();
+    renderSalesByItem();
+    renderReceipts();
+  });
+
+  /* ==================== 1. SALES SUMMARY ==================== */
+  function renderSummary() {
+    const list = getFilteredSales();
+    let gross = 0, disc = 0, cash = 0, gcash = 0, utang = 0;
+    const branchMap = {};
+    const dayMap = {};
+
+    for (const s of list) {
+      const tot = Number(s.total) || 0;
+      gross += tot;
+      disc += Number(s.discount) || 0;
+      if (s.payMethod === "Cash") cash += tot;
+      else if (s.payMethod === "GCash") gcash += tot;
+      else if (s.payMethod === "Utang") utang += tot;
+
+      const bName = s.branchName || "Main Branch";
+      if (!branchMap[bName]) branchMap[bName] = { name: bName, tx: 0, total: 0 };
+      branchMap[bName].tx += 1;
+      branchMap[bName].total = round2(branchMap[bName].total + tot);
+
+      const dKey = s.date || "Unknown";
+      if (!dayMap[dKey]) dayMap[dKey] = { date: dKey, tx: 0, total: 0 };
+      dayMap[dKey].tx += 1;
+      dayMap[dKey].total = round2(dayMap[dKey].total + tot);
+    }
+
+    const avg = list.length ? gross / list.length : 0;
+    $("kpiGrossSales").textContent = money(gross);
+    $("kpiDiscounts").textContent = money(disc);
+    $("kpiCashSales").textContent = money(cash);
+    $("kpiGcashSales").textContent = money(gcash);
+    $("kpiUtangSales").textContent = money(utang);
+    $("kpiTxAndAvg").textContent = list.length + " / " + money(avg);
+
+    const branches = Object.values(branchMap).sort((a, b) => b.total - a.total);
+    $("branchBreakdownList").innerHTML = branches.length
+      ? branches.map((b) => `
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <div>
+              <span class="font-extrabold text-slate-900">${esc(b.name)}</span>
+              <span class="text-slate-400 ml-1.5">(${b.tx} receipts)</span>
+            </div>
+            <span class="font-extrabold text-emerald-700">${money(b.total)}</span>
+          </div>
+        `).join("")
+      : `<div class="py-6 text-center text-slate-400 font-semibold">No branch sales recorded yet.</div>`;
+
+    const days = Object.values(dayMap).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
+    $("dailyBreakdownList").innerHTML = days.length
+      ? days.map((d) => `
+          <div class="py-2.5 flex items-center justify-between gap-2">
+            <div>
+              <span class="font-extrabold text-slate-900">${esc(d.date)}</span>
+              <span class="text-slate-400 ml-1.5">(${d.tx} receipts)</span>
+            </div>
+            <span class="font-extrabold text-slate-800">${money(d.total)}</span>
+          </div>
+        `).join("")
+      : `<div class="py-6 text-center text-slate-400 font-semibold">No daily sales recorded yet.</div>`;
+  }
+
+  $("sumDateFrom").addEventListener("change", () => { renderSummary(); renderSalesByItem(); renderReceipts(); });
+  $("sumDateTo").addEventListener("change", () => { renderSummary(); renderSalesByItem(); renderReceipts(); });
+  $("sumTodayBtn").addEventListener("click", () => {
+    const t = todayISO();
+    $("sumDateFrom").value = t;
+    $("sumDateTo").value = t;
+    renderSummary(); renderSalesByItem(); renderReceipts();
+  });
+  $("sumAllDatesBtn").addEventListener("click", () => {
+    $("sumDateFrom").value = "";
+    $("sumDateTo").value = "";
+    renderSummary(); renderSalesByItem(); renderReceipts();
+  });
+
+  $("printSummaryBtn").addEventListener("click", () => {
+    const branchLabel = $("globalBranchFilter").options[$("globalBranchFilter").selectedIndex].text;
+    const list = getFilteredSales();
+    $("printArea").innerHTML = `
+      <div style="width:12.2in;margin:0 auto;font-family:Inter,Arial,sans-serif;font-size:12px;color:#000;">
+        <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:10px;">
+          <div style="font-size:18px;font-weight:800;">${esc(state.receiptSettings.storeName || "RNZ POS")} — MULTI-BRANCH SALES SUMMARY</div>
+          <div style="font-size:12px;font-weight:700;">Branch Filter: ${esc(branchLabel)}</div>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:12px;font-weight:700;background:#f1f5f9;padding:8px 12px;border:1px solid #cbd5e1;">
+          <span>Gross Sales: ${$("kpiGrossSales").textContent}</span>
+          <span>Cash: ${$("kpiCashSales").textContent}</span>
+          <span>GCash: ${$("kpiGcashSales").textContent}</span>
+          <span>Utang: ${$("kpiUtangSales").textContent}</span>
+          <span>Receipts: ${list.length}</span>
+        </div>
+        <table style="width:100%;border-collapse:collapse;font-size:11px;">
+          <thead>
+            <tr style="border-bottom:1.5px solid #000;text-align:left;">
+              <th style="padding:6px;">Receipt #</th>
+              <th style="padding:6px;">Branch / Device</th>
+              <th style="padding:6px;">Date / Time</th>
+              <th style="padding:6px;">Items</th>
+              <th style="padding:6px;">Mode</th>
+              <th style="padding:6px;text-align:right;">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${list.map((s) => `
+              <tr style="border-bottom:1px solid #cbd5e1;">
+                <td style="padding:5px 6px;font-weight:700;">${esc(s.receiptNo)}</td>
+                <td style="padding:5px 6px;">${esc(s.branchName || "Main Branch")} / ${esc(s.deviceName || "POS 1")}</td>
+                <td style="padding:5px 6px;">${esc(s.date)} ${esc(s.time)}</td>
+                <td style="padding:5px 6px;">${(s.items || []).map((i) => esc(i.name) + " (" + i.qty + esc(i.unit) + ")").join(", ")}</td>
+                <td style="padding:5px 6px;">${esc(s.payMethod)}</td>
+                <td style="padding:5px 6px;text-align:right;font-weight:700;">${money(s.total)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
+    window.print();
+  });
+
+  /* ==================== 2. SALES BY ITEM ==================== */
+  function renderSalesByItem() {
+    const list = getFilteredSales();
+    const prodCatMap = {};
+    state.products.forEach((p) => { prodCatMap[p.name] = p.category || "General"; });
+
+    const cats = Array.from(new Set(["Vegetables", "Grocery", ...state.products.map((p) => p.category).filter(Boolean)]));
+    const curCat = $("byItemCatFilter").value || "All";
+    $("byItemCatFilter").innerHTML = `<option value="All">All Categories</option>` +
+      cats.map((c) => `<option value="${esc(c)}" ${curCat === c ? "selected" : ""}>${esc(c)}</option>`).join("");
+
+    const map = {};
+    let grandRev = 0;
+    for (const s of list) {
+      for (const it of (s.items || [])) {
+        const key = it.name || "Item";
+        const qty = Number(it.qty) || 0;
+        const rev = round2(qty * (Number(it.price) || 0));
+        grandRev = round2(grandRev + rev);
+        if (!map[key]) {
+          map[key] = { name: key, category: prodCatMap[key] || "General", unit: it.unit || "kg", qty: 0, rev: 0 };
+        }
+        map[key].qty = round2(map[key].qty + qty);
+        map[key].rev = round2(map[key].rev + rev);
+      }
+    }
+
+    const q = ($("byItemSearch").value || "").trim().toLowerCase();
+    const sort = $("byItemSort").value || "rev";
+    let rows = Object.values(map).filter((r) => {
+      const matchCat = curCat === "All" || r.category === curCat;
+      const matchQ = !q || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q);
+      return matchCat && matchQ;
+    });
+
+    if (sort === "rev") rows.sort((a, b) => b.rev - a.rev);
+    else if (sort === "qty") rows.sort((a, b) => b.qty - a.qty);
+    else rows.sort((a, b) => a.name.localeCompare(b.name));
+
+    if (!rows.length) {
+      $("salesByItemBody").innerHTML = `<tr><td colspan="6" class="py-8 text-center text-sm text-slate-400 font-semibold">No item sales found for selected filter.</td></tr>`;
+      return;
+    }
+
+    $("salesByItemBody").innerHTML = rows.map((r, idx) => {
+      const avgPrice = r.qty > 0 ? r.rev / r.qty : 0;
+      const share = grandRev > 0 ? (r.rev / grandRev) * 100 : 0;
+      return `
+        <tr class="hover:bg-slate-50">
+          <td class="py-3 px-4 font-extrabold text-slate-900">${idx + 1}. ${esc(r.name)}</td>
+          <td class="py-3 px-3 text-xs font-bold text-slate-600">${esc(r.category)}</td>
+          <td class="py-3 px-3 text-right font-extrabold text-slate-800">${r.qty} ${esc(r.unit)}</td>
+          <td class="py-3 px-3 text-right text-slate-600">${money(avgPrice)}</td>
+          <td class="py-3 px-3 text-right font-extrabold text-emerald-700">${money(r.rev)}</td>
+          <td class="py-3 px-4 text-right text-xs font-bold text-slate-500">${share.toFixed(1)}%</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  $("byItemSearch").addEventListener("input", renderSalesByItem);
+  $("byItemCatFilter").addEventListener("change", renderSalesByItem);
+  $("byItemSort").addEventListener("change", renderSalesByItem);
+
+  /* ==================== 3. OVERALL RECEIPTS ==================== */
+  function renderReceipts() {
+    const q = ($("recSearchInp").value || "").trim().toLowerCase();
+    const pm = $("recPayFilter").value || "All";
+    const base = getFilteredSales();
+    const list = base.filter((s) => {
+      const matchPay = pm === "All" || s.payMethod === pm;
+      const blob = [s.receiptNo, s.buyerName, s.cashier, s.branchName, s.deviceName, ...(s.items || []).map((i) => i.name)].join(" ").toLowerCase();
+      return matchPay && (!q || blob.includes(q));
+    });
+
+    if (!list.length) {
+      $("receiptsTableBody").innerHTML = `<tr><td colspan="7" class="py-8 text-center text-sm text-slate-400 font-semibold">No receipts found.</td></tr>`;
+      return;
+    }
+
+    $("receiptsTableBody").innerHTML = list.map((s) => `
+      <tr class="hover:bg-slate-50">
+        <td class="py-3 px-4">
+          <div class="font-extrabold text-slate-900">${esc(s.receiptNo)}</div>
+          <div class="text-xs text-slate-500">${esc(s.date)} &bull; ${esc(s.time)}</div>
+        </td>
+        <td class="py-3 px-3">
+          <div class="text-xs font-extrabold text-slate-800">${esc(s.branchName || "Main Branch")}</div>
+          <div class="text-[11px] text-slate-500">${esc(s.deviceName || "POS Counter 1")}</div>
+        </td>
+        <td class="py-3 px-3 text-xs font-semibold text-slate-700">${esc(s.cashier)}</td>
+        <td class="py-3 px-3 text-xs text-slate-600 max-w-md">${(s.items || []).map((i) => esc(i.name) + " (" + i.qty + esc(i.unit) + ")").join(", ")}</td>
+        <td class="py-3 px-3">
+          <span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${s.payMethod === "Utang" ? "bg-amber-100 text-amber-800" : s.payMethod === "GCash" ? "bg-blue-100 text-blue-800" : "bg-emerald-100 text-emerald-800"}">
+            ${esc(s.payMethod)}${s.buyerName ? " • " + esc(s.buyerName) : ""}
+          </span>
+        </td>
+        <td class="py-3 px-3 text-right font-extrabold text-slate-900">${money(s.total)}</td>
+        <td class="py-3 px-4 text-right space-x-1">
+          <button type="button" data-view-rec="${esc(s.id)}" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
+            View
+          </button>
+          <button type="button" data-del-sale="${esc(s.id)}" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">
+            Void
+          </button>
+        </td>
+      </tr>
+    `).join("");
+
+    document.querySelectorAll("[data-view-rec]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const s = state.sales.find((x) => x.id === btn.dataset.viewRec);
+        if (!s) return;
+        openModal(`
+          <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+            <h3 class="text-base font-extrabold text-slate-900">Receipt ${esc(s.receiptNo)}</h3>
+            <button type="button" id="closeRecX" class="text-sm font-bold text-slate-400 hover:text-slate-700 px-2 py-1">&times;</button>
+          </div>
+          <div class="font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+            <div class="text-center font-bold">
+              <div>${esc(state.receiptSettings.storeName)}</div>
+              ${state.receiptSettings.showBranch ? `<div>Branch: ${esc(s.branchName || "Main Branch")}</div>` : ""}
+              <div>${esc(state.receiptSettings.address)}</div>
+            </div>
+            <div class="border-t border-dashed border-slate-300 pt-2">
+              <div>Date: ${esc(s.date)} ${esc(s.time)}</div>
+              ${state.receiptSettings.showCashier ? `<div>Cashier: ${esc(s.cashier)} (${esc(s.deviceName || "POS 1")})</div>` : ""}
+              <div>Payment: ${esc(s.payMethod)}${s.buyerName ? " (" + esc(s.buyerName) + ")" : ""}</div>
+            </div>
+            <div class="border-t border-dashed border-slate-300 pt-2 space-y-1">
+              ${(s.items || []).map((i) => `<div class="flex justify-between"><span>${esc(i.name)} x${i.qty}${esc(i.unit)}</span><span>${money(i.qty * i.price)}</span></div>`).join("")}
+            </div>
+            <div class="border-t border-dashed border-slate-300 pt-2 font-bold flex justify-between text-sm">
+              <span>TOTAL</span><span>${money(s.total)}</span>
+            </div>
+            <div class="text-center pt-2 text-[11px]">${esc(state.receiptSettings.footerMsg)}</div>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" id="closeRecBtn" class="touch-target px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Close</button>
+          </div>
+        `);
+        $("closeRecX").addEventListener("click", closeModal);
+        $("closeRecBtn").addEventListener("click", closeModal);
+      });
+    });
+
+    document.querySelectorAll("[data-del-sale]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const id = btn.dataset.delSale;
+        state.sales = state.sales.filter((x) => x.id !== id);
+        saveLocalState();
+        updateBadges();
+        renderReceipts();
+        renderSummary();
+        if (sbClient && !isDemoMode && !sqlSetupNeeded) {
+          try { await sbClient.from("pos_sales").delete().eq("id", id); } catch (e) {}
+        }
+        showToast("Receipt voided");
+      });
+    });
+  }
+
+  $("recSearchInp").addEventListener("input", renderReceipts);
+  $("recPayFilter").addEventListener("change", renderReceipts);
+
+  /* ==================== 4. MASTER ITEMS & PRICES ==================== */
+  function renderCatalog() {
+    const cats = Array.from(new Set(["Vegetables", "Grocery", ...state.products.map((p) => p.category).filter(Boolean)]));
+    const curFilter = $("catFilterSel").value || "All";
+    $("catFilterSel").innerHTML = `<option value="All">All Categories</option>` +
+      cats.map((c) => `<option value="${esc(c)}" ${curFilter === c ? "selected" : ""}>${esc(c)}</option>`).join("");
+
+    const q = ($("catSearchInp").value || "").trim().toLowerCase();
+    const list = state.products.filter((p) => {
+      const matchCat = curFilter === "All" || p.category === curFilter;
+      const matchQ = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
+      return matchCat && matchQ;
+    });
+
+    $("catalogTableBody").innerHTML = list.map((p) => `
+      <tr class="hover:bg-slate-50">
+        <td class="py-2.5 px-4">
+          <div class="flex items-center gap-3">
+            <button type="button" data-photo-prod="${esc(p.id)}"
+              class="w-11 h-11 rounded-xl border border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 hover:border-emerald-500">
+              ${p.image ? `<img src="${esc(p.image)}" class="w-full h-full object-cover">` : `<span class="text-[9px] font-extrabold text-emerald-700">+ Photo</span>`}
+            </button>
+            <input type="text" value="${esc(p.name)}" data-name-prod="${esc(p.id)}"
+              class="w-full max-w-xs rounded-xl border border-transparent hover:border-slate-300 focus:border-emerald-600 bg-transparent px-2.5 py-1.5 font-extrabold text-slate-900">
+          </div>
+        </td>
+        <td class="py-2.5 px-3">
+          <input type="text" value="${esc(p.category)}" data-cat-prod="${esc(p.id)}"
+            class="w-28 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700">
+        </td>
+        <td class="py-2.5 px-3">
+          <select data-unit-prod="${esc(p.id)}" class="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700">
+            ${["kg", "pc", "pack", "bot", "bundle"].map((u) => `<option value="${u}" ${p.unit === u ? "selected" : ""}>${u}</option>`).join("")}
+          </select>
+        </td>
+        <td class="py-2.5 px-3 text-right">
+          <input type="number" inputmode="decimal" step="0.01" value="${p.price}" data-price-prod="${esc(p.id)}"
+            class="w-28 text-right rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm font-extrabold text-emerald-700">
+        </td>
+        <td class="py-2.5 px-3 text-right">
+          <input type="number" inputmode="decimal" step="0.5" value="${p.stock}" data-stock-prod="${esc(p.id)}"
+            class="w-24 text-right rounded-xl border border-slate-300 px-2.5 py-1.5 text-sm font-bold text-slate-800">
+        </td>
+        <td class="py-2.5 px-4 text-right">
+          <button type="button" data-del-prod="${esc(p.id)}" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">Delete</button>
+        </td>
+      </tr>
+    `).join("");
+
+    document.querySelectorAll("[data-name-prod]").forEach((inp) => inp.addEventListener("change", () => {
+      const p = state.products.find((x) => x.id === inp.dataset.nameProd);
+      if (p && inp.value.trim()) { p.name = inp.value.trim(); scheduleProductSync(); showToast("Updated item"); }
+    }));
+    document.querySelectorAll("[data-cat-prod]").forEach((inp) => inp.addEventListener("change", () => {
+      const p = state.products.find((x) => x.id === inp.dataset.catProd);
+      if (p && inp.value.trim()) { p.category = inp.value.trim(); scheduleProductSync(); renderCatalog(); }
+    }));
+    document.querySelectorAll("[data-unit-prod]").forEach((sel) => sel.addEventListener("change", () => {
+      const p = state.products.find((x) => x.id === sel.dataset.unitProd);
+      if (p) { p.unit = sel.value; scheduleProductSync(); }
+    }));
+    document.querySelectorAll("[data-price-prod]").forEach((inp) => inp.addEventListener("change", () => {
+      const p = state.products.find((x) => x.id === inp.dataset.priceProd);
+      if (p) { p.price = Math.max(0, round2(Number(inp.value) || 0)); scheduleProductSync(); showToast("Updated price"); }
+    }));
+    document.querySelectorAll("[data-stock-prod]").forEach((inp) => inp.addEventListener("change", () => {
+      const p = state.products.find((x) => x.id === inp.dataset.stockProd);
+      if (p) { p.stock = Math.max(0, round2(Number(inp.value) || 0)); scheduleProductSync(); showToast("Updated stock"); }
+    }));
+    document.querySelectorAll("[data-photo-prod]").forEach((btn) => btn.addEventListener("click", () => {
+      const p = state.products.find((x) => x.id === btn.dataset.photoProd);
+      if (!p) return;
+      const fileInp = document.createElement("input");
+      fileInp.type = "file";
+      fileInp.accept = "image/*";
+      fileInp.addEventListener("change", async (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        try { p.image = await compressImageFileToDataUrl(f); renderCatalog(); scheduleProductSync(); showToast("Photo updated"); }
+        catch (err) { showToast(err.message); }
+      });
+      fileInp.click();
+    }));
+    document.querySelectorAll("[data-del-prod]").forEach((btn) => btn.addEventListener("click", async () => {
+      const id = btn.dataset.delProd;
+      state.products = state.products.filter((x) => x.id !== id);
+      renderCatalog();
+      saveLocalState();
+      if (sbClient && !isDemoMode && !sqlSetupNeeded) { try { await sbClient.from("pos_products").delete().eq("id", id); } catch (e) {} }
+      showToast("Item removed");
+    }));
+  }
+
+  $("catSearchInp").addEventListener("input", renderCatalog);
+  $("catFilterSel").addEventListener("change", renderCatalog);
+
+  $("openAddProdModalBtn").addEventListener("click", () => {
+    let imgData = "";
+    openModal(`
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-extrabold text-slate-900">Add Master Item</h3>
+        <button type="button" id="closeAddX" class="text-sm font-bold text-slate-400 hover:text-slate-700 px-2 py-1">&times;</button>
+      </div>
+      <div class="space-y-3">
+        <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div id="newImgWrap" class="w-14 h-14 rounded-xl bg-white border border-slate-300 overflow-hidden flex items-center justify-center text-[10px] font-bold text-slate-400">No Photo</div>
+          <div>
+            <label for="newPhotoFile" class="inline-block px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">Upload Photo</label>
+            <input id="newPhotoFile" type="file" accept="image/*" class="hidden">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Product Name</label>
+          <input id="newNameInp" type="text" placeholder="e.g. Pechay Baguio" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Category</label>
+            <input id="newCatInp" type="text" value="Vegetables" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Unit</label>
+            <select id="newUnitInp" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold bg-white">
+              <option value="kg">kg</option><option value="pc">pc</option><option value="pack">pack</option><option value="bot">bot</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Price (₱)</label>
+            <input id="newPriceInp" type="number" inputmode="decimal" step="0.01" placeholder="0.00" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-extrabold">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Stock</label>
+            <input id="newStockInp" type="number" inputmode="decimal" step="0.5" value="30" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="cancelAddBtn" class="touch-target px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+        <button type="button" id="saveAddBtn" class="touch-target px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Save Item</button>
+      </div>
+    `);
+    $("newPhotoFile").addEventListener("change", async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try { imgData = await compressImageFileToDataUrl(f); $("newImgWrap").innerHTML = `<img src="${esc(imgData)}" class="w-full h-full object-cover">`; }
+      catch (err) { showToast(err.message); }
+    });
+    $("closeAddX").addEventListener("click", closeModal);
+    $("cancelAddBtn").addEventListener("click", closeModal);
+    $("saveAddBtn").addEventListener("click", () => {
+      const name = ($("newNameInp").value || "").trim();
+      if (!name) { showToast("Enter product name"); return; }
+      state.products.unshift({
+        id: "prod-" + Date.now(),
+        name,
+        category: ($("newCatInp").value || "").trim() || "Vegetables",
+        unit: $("newUnitInp").value || "kg",
+        price: Math.max(0, round2(Number($("newPriceInp").value) || 0)),
+        stock: Math.max(0, round2(Number($("newStockInp").value) || 0)),
+        image: imgData
+      });
+      closeModal();
+      renderCatalog();
+      scheduleProductSync();
+      showToast("Added " + name);
+    });
+  });
+
+  /* ==================== 5. SETTINGS OF RECEIPT ==================== */
+  function updateReceiptPreview() {
+    const r = state.receiptSettings;
+    $("receiptLivePreview").innerHTML = `
+      <div class="text-center space-y-0.5">
+        <div class="font-extrabold text-sm">${esc(r.storeName || "RNZ POS")}</div>
+        ${r.showBranch ? `<div class="text-[11px]">Branch: Main Branch</div>` : ""}
+        ${r.address ? `<div class="text-[11px]">${esc(r.address)}</div>` : ""}
+        ${r.tin ? `<div class="text-[10px]">${esc(r.tin)}</div>` : ""}
+        ${r.headerNote ? `<div class="font-bold pt-1">${esc(r.headerNote)}</div>` : ""}
+      </div>
+      <div class="border-t border-dashed border-slate-400 pt-2 text-[11px]">
+        <div>Receipt #: RNZ-1001</div>
+        <div>Date: ${todayISO()} 10:15 AM</div>
+        ${r.showCashier ? `<div>Cashier: Ranz (POS Counter 1)</div>` : ""}
+      </div>
+      <div class="border-t border-dashed border-slate-400 pt-2 space-y-1 text-[11px]">
+        <div class="flex justify-between"><span>Kamatis 2kg</span><span>₱130.00</span></div>
+        <div class="flex justify-between"><span>Sibuyas Pula 1kg</span><span>₱130.00</span></div>
+      </div>
+      <div class="border-t border-dashed border-slate-400 pt-2 flex justify-between font-extrabold text-xs">
+        <span>TOTAL</span><span>₱260.00</span>
+      </div>
+      <div class="border-t border-dashed border-slate-400 pt-2 text-center text-[11px]">
+        ${esc(r.footerMsg || "Thank you!")}
+      </div>
+    `;
+  }
+
+  function renderReceiptSettings() {
+    const r = state.receiptSettings;
+    $("recSetStoreName").value = r.storeName || "RNZ POS";
+    $("recSetAddress").value = r.address || "";
+    $("recSetTin").value = r.tin || "";
+    $("recSetPaperSize").value = r.paperSize || "58mm";
+    $("recSetHeaderNote").value = r.headerNote || "";
+    $("recSetFooterMsg").value = r.footerMsg || "";
+    $("recSetShowCashier").checked = r.showCashier !== false;
+    $("recSetShowBranch").checked = r.showBranch !== false;
+    updateReceiptPreview();
+  }
+
+  ["recSetStoreName", "recSetAddress", "recSetTin", "recSetHeaderNote", "recSetFooterMsg", "recSetShowCashier", "recSetShowBranch"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      state.receiptSettings.storeName = $("recSetStoreName").value;
+      state.receiptSettings.address = $("recSetAddress").value;
+      state.receiptSettings.tin = $("recSetTin").value;
+      state.receiptSettings.headerNote = $("recSetHeaderNote").value;
+      state.receiptSettings.footerMsg = $("recSetFooterMsg").value;
+      state.receiptSettings.showCashier = $("recSetShowCashier").checked;
+      state.receiptSettings.showBranch = $("recSetShowBranch").checked;
+      updateReceiptPreview();
+    });
+  });
+
+  $("saveReceiptSettingsBtn").addEventListener("click", () => {
+    state.receiptSettings = {
+      storeName: ($("recSetStoreName").value || "").trim() || "RNZ POS",
+      address: ($("recSetAddress").value || "").trim(),
+      tin: ($("recSetTin").value || "").trim(),
+      paperSize: $("recSetPaperSize").value || "58mm",
+      headerNote: ($("recSetHeaderNote").value || "").trim(),
+      footerMsg: ($("recSetFooterMsg").value || "").trim(),
+      showCashier: $("recSetShowCashier").checked,
+      showBranch: $("recSetShowBranch").checked
+    };
+    saveLocalState();
+    updateReceiptPreview();
+    showToast("Receipt Settings saved!");
+  });
+
+  /* ==================== 6. OPEN TICKETS ==================== */
+  function renderOpenTickets() {
+    $("enableOpenTicketsToggle").checked = state.openTicketsEnabled;
+    const grid = $("openTicketsGrid");
+    if (!state.openTickets.length) {
+      grid.innerHTML = `<div class="col-span-full bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-400 font-semibold">
+        No open tickets right now. Click "+ Create Open Ticket" to hold a customer or suki order.
+      </div>`;
+      return;
+    }
+    grid.innerHTML = state.openTickets.map((t) => `
+      <div class="bg-white border border-slate-200 border-t-4 border-t-amber-500 rounded-2xl p-4 shadow-sm space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="text-sm font-extrabold text-slate-900">${esc(t.ticketName)}</div>
+            <div class="text-xs text-slate-500">${esc(t.branchName)} &bull; ${esc(t.createdAt)}</div>
+          </div>
+          <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">OPEN</span>
+        </div>
+        <div class="text-xs text-slate-600 bg-slate-50 rounded-xl p-2.5 border border-slate-100">${esc(t.notes || "No item notes")}</div>
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-sm font-extrabold text-emerald-700">${money(t.amount)}</span>
+          <div class="space-x-1">
+            <button type="button" data-close-ticket="${esc(t.id)}" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Mark Paid</button>
+            <button type="button" data-del-ticket="${esc(t.id)}" class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">Delete</button>
+          </div>
+        </div>
+      </div>
+    `).join("");
+
+    document.querySelectorAll("[data-close-ticket]").forEach((btn) => btn.addEventListener("click", () => {
+      state.openTickets = state.openTickets.filter((x) => x.id !== btn.dataset.closeTicket);
+      saveLocalState(); updateBadges(); renderOpenTickets(); showToast("Open ticket closed / marked paid");
+    }));
+    document.querySelectorAll("[data-del-ticket]").forEach((btn) => btn.addEventListener("click", () => {
+      state.openTickets = state.openTickets.filter((x) => x.id !== btn.dataset.delTicket);
+      saveLocalState(); updateBadges(); renderOpenTickets(); showToast("Ticket deleted");
+    }));
+  }
+
+  $("enableOpenTicketsToggle").addEventListener("change", () => {
+    state.openTicketsEnabled = $("enableOpenTicketsToggle").checked;
+    saveLocalState();
+    showToast(state.openTicketsEnabled ? "Open Tickets enabled" : "Open Tickets disabled");
+  });
+
+  $("openNewTicketModalBtn").addEventListener("click", () => {
+    openModal(`
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-extrabold text-slate-900">Create Open Ticket</h3>
+        <button type="button" id="closeTkX" class="text-sm font-bold text-slate-400 hover:text-slate-700 px-2 py-1">&times;</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Customer / Suki / Table Name</label>
+          <input id="tkNameInp" type="text" placeholder="e.g. Ate Judy Ann - Morning Order" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-bold">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Store / Branch</label>
+          <select id="tkBranchSel" class="touch-target w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold">
+            ${state.stores.map((s) => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Order Items / Notes</label>
+          <textarea id="tkNotesInp" rows="2" placeholder="e.g. Kamatis 5kg, Repolyo 3kg" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-semibold"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Estimated Total (₱)</label>
+          <input id="tkAmtInp" type="number" inputmode="decimal" step="0.01" placeholder="0.00" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-extrabold">
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="cancelTkBtn" class="touch-target px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+        <button type="button" id="saveTkBtn" class="touch-target px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Save Open Ticket</button>
+      </div>
+    `);
+    $("closeTkX").addEventListener("click", closeModal);
+    $("cancelTkBtn").addEventListener("click", closeModal);
+    $("saveTkBtn").addEventListener("click", () => {
+      const ticketName = ($("tkNameInp").value || "").trim();
+      if (!ticketName) { showToast("Enter ticket or customer name"); return; }
+      state.openTickets.unshift({
+        id: "tk-" + Date.now(),
+        ticketName,
+        branchName: $("tkBranchSel").value || "Main Branch",
+        notes: ($("tkNotesInp").value || "").trim(),
+        amount: Math.max(0, round2(Number($("tkAmtInp").value) || 0)),
+        createdAt: todayISO()
+      });
+      closeModal();
+      saveLocalState();
+      updateBadges();
+      renderOpenTickets();
+      showToast("Open Ticket created");
+    });
+  });
+
+  /* ==================== 7. STORES / BRANCHES ==================== */
+  function renderStores() {
+    $("storesGrid").innerHTML = state.stores.map((st) => {
+      const devCount = state.devices.filter((d) => d.storeId === st.id).length;
+      return `
+        <div class="bg-white border border-slate-200 border-l-4 border-l-emerald-600 rounded-2xl p-4 shadow-sm space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">${esc(st.name)}</h3>
+              <p class="text-xs text-slate-500">${esc(st.address || "No address")}</p>
+              ${st.phone ? `<p class="text-xs text-slate-500">${esc(st.phone)}</p>` : ""}
+            </div>
+            <span class="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              ${devCount} POS
+            </span>
+          </div>
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" data-edit-store="${esc(st.id)}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">Edit</button>
+            ${state.stores.length > 1 ? `<button type="button" data-del-store="${esc(st.id)}" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">Delete</button>` : ""}
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    document.querySelectorAll("[data-edit-store]").forEach((btn) => btn.addEventListener("click", () => {
+      const st = state.stores.find((x) => x.id === btn.dataset.editStore);
+      if (st) openStoreModal(st);
+    }));
+    document.querySelectorAll("[data-del-store]").forEach((btn) => btn.addEventListener("click", () => {
+      state.stores = state.stores.filter((x) => x.id !== btn.dataset.delStore);
+      saveLocalState(); syncGlobalBranchDropdown(); updateBadges(); renderStores(); showToast("Store deleted");
+    }));
+  }
+
+  function openStoreModal(existing) {
+    openModal(`
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-extrabold text-slate-900">${existing ? "Edit Store / Branch" : "Add Store / Branch"}</h3>
+        <button type="button" id="closeStX" class="text-sm font-bold text-slate-400 hover:text-slate-700 px-2 py-1">&times;</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Branch / Store Name</label>
+          <input id="stNameInp" type="text" value="${esc(existing ? existing.name : "")}" placeholder="e.g. Branch 2 - Lipa Market" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-extrabold">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Address / Location</label>
+          <input id="stAddrInp" type="text" value="${esc(existing ? existing.address : "")}" placeholder="e.g. Stall 14, Public Market" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Contact Number</label>
+          <input id="stPhoneInp" type="text" value="${esc(existing ? existing.phone : "")}" placeholder="0917-000-0000" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="cancelStBtn" class="touch-target px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+        <button type="button" id="saveStBtn" class="touch-target px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Save Store</button>
+      </div>
+    `);
+    $("closeStX").addEventListener("click", closeModal);
+    $("cancelStBtn").addEventListener("click", closeModal);
+    $("saveStBtn").addEventListener("click", () => {
+      const name = ($("stNameInp").value || "").trim();
+      if (!name) { showToast("Enter store / branch name"); return; }
+      if (existing) {
+        existing.name = name;
+        existing.address = ($("stAddrInp").value || "").trim();
+        existing.phone = ($("stPhoneInp").value || "").trim();
+      } else {
+        state.stores.push({
+          id: "store-" + Date.now(),
+          name,
+          address: ($("stAddrInp").value || "").trim(),
+          phone: ($("stPhoneInp").value || "").trim(),
+          active: true
+        });
+      }
+      closeModal();
+      saveLocalState();
+      syncGlobalBranchDropdown();
+      updateBadges();
+      renderStores();
+      showToast(existing ? "Store updated" : "New branch added!");
+    });
+  }
+  $("openAddStoreModalBtn").addEventListener("click", () => openStoreModal(null));
+
+  /* ==================== 8. POS DEVICES ==================== */
+  function renderDevices() {
+    const storeMap = {};
+    state.stores.forEach((s) => { storeMap[s.id] = s.name; });
+
+    $("devicesTableBody").innerHTML = state.devices.map((d) => `
+      <tr class="hover:bg-slate-50">
+        <td class="py-3 px-4 font-extrabold text-slate-900">${esc(d.name)}</td>
+        <td class="py-3 px-3 text-xs font-bold text-emerald-700">${esc(storeMap[d.storeId] || "Main Branch")}</td>
+        <td class="py-3 px-3 text-xs font-semibold text-slate-600">${esc(d.type || "Tablet")}</td>
+        <td class="py-3 px-3">
+          <span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${d.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-600"}">
+            ${d.active ? "Active" : "Disabled"}
+          </span>
+        </td>
+        <td class="py-3 px-4 text-right space-x-1">
+          <button type="button" data-toggle-dev="${esc(d.id)}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
+            ${d.active ? "Disable" : "Activate"}
+          </button>
+          ${state.devices.length > 1 ? `<button type="button" data-del-dev="${esc(d.id)}" class="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">Delete</button>` : ""}
+        </td>
+      </tr>
+    `).join("");
+
+    document.querySelectorAll("[data-toggle-dev]").forEach((btn) => btn.addEventListener("click", () => {
+      const d = state.devices.find((x) => x.id === btn.dataset.toggleDev);
+      if (d) { d.active = !d.active; saveLocalState(); renderDevices(); showToast("Device status updated"); }
+    }));
+    document.querySelectorAll("[data-del-dev]").forEach((btn) => btn.addEventListener("click", () => {
+      state.devices = state.devices.filter((x) => x.id !== btn.dataset.delDev);
+      saveLocalState(); updateBadges(); renderDevices(); showToast("POS device removed");
+    }));
+  }
+
+  $("openAddDeviceModalBtn").addEventListener("click", () => {
+    openModal(`
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 class="text-base font-extrabold text-slate-900">Add POS Device</h3>
+        <button type="button" id="closeDvX" class="text-sm font-bold text-slate-400 hover:text-slate-700 px-2 py-1">&times;</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">POS Device Name</label>
+          <input id="dvNameInp" type="text" placeholder="e.g. POS Counter 2 / Cashier Phone" class="touch-target w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-extrabold">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Assign to Store / Branch</label>
+          <select id="dvStoreSel" class="touch-target w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold">
+            ${state.stores.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">Device Type</label>
+          <select id="dvTypeSel" class="touch-target w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-bold">
+            <option value="Tablet">Tablet POS</option>
+            <option value="Smartphone">Smartphone POS</option>
+            <option value="Desktop / Laptop">Desktop / Laptop</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="cancelDvBtn" class="touch-target px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Cancel</button>
+        <button type="button" id="saveDvBtn" class="touch-target px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Save POS Device</button>
+      </div>
+    `);
+    $("closeDvX").addEventListener("click", closeModal);
+    $("cancelDvBtn").addEventListener("click", closeModal);
+    $("saveDvBtn").addEventListener("click", () => {
+      const name = ($("dvNameInp").value || "").trim();
+      if (!name) { showToast("Enter device name"); return; }
+      state.devices.push({
+        id: "dev-" + Date.now(),
+        name,
+        storeId: $("dvStoreSel").value || state.stores[0].id,
+        type: $("dvTypeSel").value || "Tablet",
+        active: true
+      });
+      closeModal();
+      saveLocalState();
+      updateBadges();
+      renderDevices();
+      showToast("POS Device added!");
+    });
+  });
+
+  /* ==================== 9. DATABASE & BACKUPS ==================== */
+  function renderSystemDb() {
+    $("setPosUrl").value = state.posUrl || "";
+    $("settingsSbUrlLabel").textContent = getSupabaseConfig().url;
+  }
+
+  $("savePosUrlBtn").addEventListener("click", () => {
+    state.posUrl = ($("setPosUrl").value || "").trim();
+    saveLocalState();
+    showToast("POS Terminal URL saved!");
+  });
+
+  $("exportAdminBackupBtn").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "rnz-pos-admin-backup-" + todayISO() + ".json";
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Backup downloaded!");
+  });
+
+  function updateBadges() {
+    $("navReceiptsBadge").textContent = state.sales.length;
+    $("navTicketsBadge").textContent = state.openTickets.length;
+    $("navStoresBadge").textContent = state.stores.length;
+    $("navDevicesBadge").textContent = state.devices.length;
+  }
+
+  function renderAll() {
+    syncGlobalBranchDropdown();
+    updateBadges();
+    renderSummary();
+    renderSalesByItem();
+    renderReceipts();
+    renderCatalog();
+    renderReceiptSettings();
+    renderOpenTickets();
+    renderStores();
+    renderDevices();
+    renderSystemDb();
+  }
+
+  loadLocalState();
+  initSupabaseClient();
+  if (sbClient) {
+    sbClient.auth.getSession().then(({ data }) => {
+      if (data && data.session && data.session.user) enterAdminApp(data.session.user, false);
+    }).catch(() => {});
+  }
+});
+</script>
+</body>
+</html>
